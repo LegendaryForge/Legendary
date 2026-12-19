@@ -34,6 +34,33 @@ already treated them as disposable — what it had not anticipated was them bein
 to the tracked originals. **If you find a `drive-*.sh` inside the harness directory, it is a stale
 shadow of a tracked file; delete it rather than run it.**
 
+## A run no longer destroys the previous build's evidence
+
+Every driver used to open its log with `: > "$OUT"` on a fixed filename, so **each run erased the
+previous one** — including the previous *game build's*. That cost something real on 2026-12-19:
+running `drive-featurelocality.sh` on `0.8.3` overwrote the only `0.7.6` log, and a timing question
+that arose an hour later (a 6.6s slow-task warning — was it new?) could not be answered against a
+baseline that no longer existed. The *figures* had survived, because they were written into the
+vault; the *timings* had not, because nobody had thought to.
+
+Each driver now rotates instead of clobbering, keyed on the existing log's own mtime:
+
+```bash
+if [ -f "$OUT" ]; then
+  mv "$OUT" "${OUT%.log}-$(date -r "$OUT" +%Y%m%d-%H%M%S).log"
+fi
+```
+
+The suffix is when that evidence was **produced**, not when it was displaced — the distinction
+matters when the question is "what did the previous build do", which is the only question this
+mechanism exists to keep answerable. Verified by executing: the `06:17` log survived a `06:48` run
+byte-identical as `signalprobe-run-20261219-061737.log`.
+
+**These accumulate, deliberately.** They are ~150K each in a harness that already holds 82M of
+prefab cache, and `docs/integration/live-server-testing.md`'s cleanup guidance already deletes by
+keep-list, which no rotated log is on. Measure with `du -sh .`, never `du -sh */` — a glob cannot
+see the dotfiles where 63M once hid through three cleanups that each reported success.
+
 ## Verification status
 
 A driver is a hypothesis about an engine that updates every 2–6 weeks. Re-verify by
@@ -41,18 +68,19 @@ executing, not by reading.
 
 | Driver | Probe | Last run green | Against |
 |---|---|---|---|
+| `drive-heightbound-client.sh` | `/signalprobe` + `/blockidprobe` + `/worldgen` (**client required** — measures the world height bound that 0.8.3 removed `canHoldY` as the source of) | 2026-12-19 | **0.8.3** |
+| `drive-signalprobe.sh` | `/signalprobe` (headless) | 2026-12-19 — **INCONCLUSIVE by design**: headless holds no loaded region, so the height bound reads NOT MEASURED. Use `drive-heightbound-client.sh` for that | **0.8.3** |
 | `drive-anchordrainage.sh` | `/anchordrainage` (headless; Earth only, ~3.5 min) | 2026-11-07 | **0.7.6** |
 | `drive-windchannels.sh` | `/windchannels` (headless; 5 regions, 3 controls) | 2026-11-07 | **0.7.6** |
 | `drive-residueseparation.sh` | `/residueseparation` (headless; Earth only) | 2026-11-07 | **0.7.6** |
-| `drive-featurelocality.sh` | `/featurelocality` (headless; Parts 1/1b/2 only) | 2026-11-07 | **0.7.6** |
+| `drive-featurelocality.sh` | `/featurelocality` (headless; Parts 1/1b/2 **and 4** — Part 4 reads prefab bounds, not terrain) | 2026-12-19 (x2) | **0.8.3** |
 | `drive-blockspoofprobe-client.sh` | `/blockspoofprobe` | 2026-10-20 (partial) | 0.7.2 |
 | `drive-blockspoofprobe.sh` | `/blockspoofprobe` (headless subset) | 2026-10-20 | 0.7.2 |
 | `drive-weatheroverrideprobe-client.sh` | `/weatheroverrideprobe` | 2026-10-20 | 0.7.2 |
 | `drive-weatheroverrideprobe.sh` | `/weatheroverrideprobe` (headless; expects SKIPPED) | 2026-10-20 | 0.7.2 |
 | `drive-beamprobe.sh` | `/beamprobe` | 2026-10-20 | 0.7.2 |
-| `drive-render-session-client.sh` | `/beamprobe` + `/markerprobe` | 2026-10-20 | 0.7.2 |
+| `drive-render-session-client.sh` | `/beamprobe` + `/markerprobe` (hold window is `$1`, default 900s) | 2026-12-19 | **0.8.3** |
 | `drive-pointprobe.sh` | `/pointprobe` | 2026-10-20 | 0.7.2 |
-| `drive-signalprobe.sh` | `/signalprobe` | 2026-10-21 | 0.7.2 |
 | `drive-blockprobe.sh` | `/blockplacementprobe` | 2026-08-29 | **0.6.1 — unverified since** |
 | `drive-prefabprobe.sh` | `/prefabprobe` | 2026-08-29 | **0.6.1 — unverified since** |
 
@@ -63,8 +91,19 @@ executing, not by reading.
 > happened before the cleanup block. The edit was a one-line comment fix. **Every driver here is a
 > top-level script and shares this exposure**, and these runs last minutes while a session keeps
 > working, so the window is wide and recurring. The structural fix is two lines per file — wrap each
-> body in a `{ ... }` group, which forces bash to parse the whole file before executing any of it —
-> and it has not been applied.
+> body in a `{ ... }` group, which forces bash to parse the whole file before executing any of it.
+>
+> **APPLIED to all 16 scripts in this directory on 2026-12-19**, `server-up.sh` included — it is not
+> a probe driver but it is a top-level script and carries the identical exposure, and it holds a
+> server open for as long as a session keeps working, which is the widest window of any of them.
+>
+> Verified rather than assumed, because `bash -n` passing is **not** sufficient evidence here: a `}`
+> in column 0 inside a heredoc could close the group early and the file would still parse, leaving
+> the tail unguarded and reading as fixed. Four files do have an earlier `^}$` — they close
+> functions (`cycle()`, `cleanup()`). What rules the hazard out is that all 16 parse clean **and**
+> end with `}`: had the group closed early, that trailing brace would be an unmatched token rather
+> than a silent pass. `drive-signalprobe.sh` was then run end-to-end to confirm the wrapped form
+> still executes (`DRIVER_VERDICT: COMPLETE`).
 
 **`drive-residueseparation.sh` was absent from this table from the day it shipped** (session 30)
 until 2026-11-07, and nothing reported it: `checkDocsOrganization`'s indexing rule covers `docs/`,

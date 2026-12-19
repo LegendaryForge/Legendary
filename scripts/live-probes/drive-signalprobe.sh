@@ -7,6 +7,7 @@
 # no client attached -- which matters because a client login needs browser-approved
 # server auth that a FIFO console cannot do.
 set -uo pipefail
+{
 # The harness directory stays OUT of git: it holds auth.enc and generated
 # universe/ data. Only this driver is tracked. Override with HYTALE_TEST_SERVER.
 SERVER_DIR="${HYTALE_TEST_SERVER:-$(cd "$(dirname "$0")/../../.scratch/hytale-server" && pwd)}"
@@ -21,6 +22,15 @@ OUT="signalprobe-run.log"
 FIFO="$(mktemp -u /tmp/hysignal.XXXXXX)"
 mkfifo "$FIFO"
 
+# EVIDENCE ROTATION -- do not clobber the previous build's log. Added 2026-12-19
+# after running this driver on 0.8.3 destroyed the only 0.7.6 log, which was the
+# baseline a timing question then could not be answered against. The figures had
+# survived in the vault; the timings had not. Rotation is keyed on the existing
+# log's own mtime, so the suffix says when that evidence was PRODUCED rather than
+# when it was displaced.
+if [ -f "$OUT" ]; then
+  mv "$OUT" "${OUT%.log}-$(date -r "$OUT" +%Y%m%d-%H%M%S).log"
+fi
 : > "$OUT"
 "$JAVA" -jar "$GAME/Server/HytaleServer.jar" \
   --assets "$GAME/Assets.zip" --disable-sentry --allow-op < "$FIFO" > "$OUT" 2>&1 &
@@ -47,3 +57,4 @@ wait "$PID" 2>/dev/null
 exec 3>&-
 rm -f "$FIFO"
 echo "DRIVER_VERDICT: COMPLETE"
+}
