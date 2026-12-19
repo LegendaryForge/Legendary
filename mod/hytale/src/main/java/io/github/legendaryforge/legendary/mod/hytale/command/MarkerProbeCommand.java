@@ -305,7 +305,7 @@ public class MarkerProbeCommand extends AbstractWorldCommand {
                     .append(" is already revealed, so a prior run in this session left it so.\n");
             sb.append("        The absent-case assertion cannot be made twice against one player.\n");
             sb.append("        Relog, or use a fresh world, to re-run the gate sequence.\n");
-            appendPublicationReadBack(sb, player);
+            appendPublicationReadBack(sb, playerRef);
             return;
         }
 
@@ -351,7 +351,7 @@ public class MarkerProbeCommand extends AbstractWorldCommand {
                 reRevealed,
                 "reveal(" + MARKER_ID + ") -> " + reRevealed + " (left revealed deliberately)");
 
-        appendPublicationReadBack(sb, player);
+        appendPublicationReadBack(sb, playerRef);
     }
 
     /**
@@ -362,10 +362,10 @@ public class MarkerProbeCommand extends AbstractWorldCommand {
      * with 3 markers, run 2 reported {@code contains = true} with 4. The two-phase shape is load
      * bearing — a single invocation would have recorded this mechanism as not working.
      */
-    private void appendPublicationReadBack(StringBuilder sb, Player player) {
+    private void appendPublicationReadBack(StringBuilder sb, PlayerRef playerRef) {
         sb.append("  ----  publication read-back (not graded -- async, see javadoc)\n");
         try {
-            Map<String, MapMarker> sent = player.getWorldMapTracker().getSentMarkers();
+            Map<String, MapMarker> sent = playerRef.getWorldMapTracker().getSentMarkers();
             sb.append("        getSentMarkers(): ")
                     .append(sent.size())
                     .append(" marker(s); contains ")

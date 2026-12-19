@@ -85,7 +85,7 @@ public class BlockIdProbeCommand extends AbstractWorldCommand {
             // print — the ceiling is one of only three rows whose answer is known in advance, so it
             // is sampled explicitly rather than left to the step.
             for (int y = 0; y <= 319; y += (y == 304 ? 15 : 16)) {
-                boolean loaded = reader.canHoldY(y) && reader.hasStorageInMemory(x, y, z);
+                boolean loaded = storageInMemory(reader, x, y, z);
                 sb.append(String.format(
                         "  %3d %9s %11s %7b%n",
                         y,
@@ -95,7 +95,7 @@ public class BlockIdProbeCommand extends AbstractWorldCommand {
             }
             // The player's own feet level, printed separately because it is the one row whose
             // answer is known with certainty: you are standing here, so it is not solid.
-            boolean feetLoaded = reader.canHoldY(feet) && reader.hasStorageInMemory(x, feet, z);
+            boolean feetLoaded = storageInMemory(reader, x, feet, z);
             sb.append("  ---\n");
             sb.append(String.format(
                     "  %3d %9s %11s %7b   <- your feet: known to be AIR%n",
@@ -131,5 +131,23 @@ public class BlockIdProbeCommand extends AbstractWorldCommand {
         FormattedMessage fmt = new FormattedMessage();
         fmt.rawText = text;
         context.sendMessage(new Message(fmt));
+    }
+
+    /**
+     * {@code hasStorageInMemory}, contained.
+     *
+     * <p>0.8.3 removed {@code SectionReader.canHoldY(int)}, which used to gate this call on y being
+     * in range. Nothing replaced it — see {@code SectionReaderTerrainSample.isLoaded} for why the
+     * per-grid bounds that arrived with it are not the successor. This probe sweeps y to 319 and
+     * also prints the player's feet, so an out-of-range y is reachable here; containment keeps a
+     * throw from ending the sweep, and {@code /terrainsignalprobe} is what establishes whether a
+     * throw is possible at all.
+     */
+    private static boolean storageInMemory(SectionReader reader, int x, int y, int z) {
+        try {
+            return reader.hasStorageInMemory(x, y, z);
+        } catch (RuntimeException | LinkageError thrown) {
+            return false;
+        }
     }
 }
