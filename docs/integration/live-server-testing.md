@@ -10,6 +10,32 @@
 > To confirm which build you are on:
 > `unzip -p <HytaleServer.jar> META-INF/MANIFEST.MF | grep Implementation-Version`
 
+> ### Partially re-exercised on `0.8.3`, 2026-12-19 — stamp deliberately NOT bumped
+>
+> The game updated `0.7.7` → `0.8.3` and five server sessions ran that day (PR #159). A good deal
+> of this document was therefore executed rather than read, and **held**:
+>
+> | Still true on `0.8.3` | Evidence |
+> |---|---|
+> | The harness, `run-server.sh`, and mod-jar deployment into `mods/` | 5 boots, `Universe ready!` in 8–9s each |
+> | `auth.enc` expiring, and `/auth login device` as the remedy | expired after 42 days with the documented `invalid_grant`; the remedy rewrote it and worked |
+> | The auth failure presenting as the *client's* problem | pre-flight caught it before a join was attempted |
+> | `ss -ltn` being a **false negative** — the transport is QUIC | `ss -lun` showed the listener throughout |
+> | FIFO console control, and `stop` arriving as a real console command | `Console executed command: stop` in every run |
+> | A headless boot holding **no** loaded region | `loaded survey … all out`, with and without a client |
+>
+> **The stamp stays at `0.6.1` anyway**, because what was *not* re-verified is most of what this
+> document is: the in-game command forms, the weather gating, the asset and prefab ids, and the
+> `--bare` / `--validate-assets` / `--auth-mode offline` flag behaviours. Bumping a verification
+> stamp on the strength of the parts that happened to be exercised is precisely how a stamp stops
+> meaning anything — and this file's own warning two paragraphs up is the thing that would be
+> devalued. A focused pass that executes the rest is what earns `0.8.3`.
+>
+> One correction from that day: `.scratch/hytale-server/` is described below as "~24K". It is
+> **349M**, almost all regenerated `universe/` plus 82M of `.cache/prefabs/`. That is the documented
+> accumulation behaving exactly as the cleaning section predicts, not a new problem — but the figure
+> is nine sessions stale and reads as a reassurance.
+
 ---
 
 ## Why this document exists
