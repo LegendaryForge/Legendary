@@ -63,7 +63,9 @@ derivation would key on — see `../superpowers/specs/2026-10-20-residue-terrain
 | `getSupportValue(x, y, z)` | `int` | |
 | `hasStorageInMemory(x, y, z)` | `boolean` | **the loaded/unloaded discriminator** |
 | `sectionAt(x, y, z)` | `Ref<ChunkStore>` | coordinate → section ref |
-| `canHoldY(y)` | `boolean` | the engine's own world-height predicate |
+| ~~`canHoldY(y)`~~ | — | **REMOVED in 0.8.3.** Was the engine's own world-height predicate, and the only live source for `y = 0..319`. It has no successor: world height stopped being a property of the reader, and the `ChunkGridBounds` that arrived alongside (`getYSize`, `canContainSection`) belongs to **entity-attached** grids of at most `MAX_SIZE_CHUNKS = 4`, not to the main world — so it is *not* the replacement, despite looking like one. The bound is now measured instead, by sweeping `hasStorageInMemory` at a loaded column; see the row below. [measured, 0.8.3] |
+| world height = **`y = 0..319`** | — | **Still 0..319 on 0.8.3**, re-established without `canHoldY` by `/signalprobe`'s height sweep at a player-loaded column: `y-1=out y0=in … y319=in y320=out`, i.e. both boundaries bracketed from both sides, with `y160=in` as the interior control. `ChunkGrid.KILL_PLANE_Y = -32` is **not** evidence of negative world y — `y-32` reads `out` like everything below zero. Re-derive: `bash scripts/live-probes/drive-heightbound-client.sh` (needs a client). [measured, 0.8.3] |
+| out-of-range `y` on `hasStorageInMemory` | `boolean` | **Returns `false`; does not throw.** Measured across `y ∈ {-64,-33,-32,-1,320,352,400}` with zero exceptions, which is what makes the removal of `canHoldY` a non-event for callers: `canHoldY(y) && hasStorageInMemory(...)` was always redundant, the second call range-checks internally. [measured, 0.8.3] |
 | `supportsCubicSections()` | `boolean` | V1 / V2 generator shape |
 
 This is the **ergonomic positional read**, and it is not entity-anchored. Note the contrast with
@@ -119,6 +121,25 @@ canHoldY: y-1=false y0=true y160=true y319=true y320=false y400=false
 loaded survey at y=64, offsets 0..4096: all out
 absent case at 2,000,000: hasStorageInMemory=false, sectionAt null/invalid
 ```
+
+**Re-measured on 0.8.3, 2026-12-19** (`.scratch/hytale-server/heightbound-client-run.log`), after
+`canHoldY` was removed. The same two boundaries, by a different instrument: [measured, 0.8.3]
+
+```
+supportsCubicSections: false            (V1 column shape -- V2 has NOT taken over)
+height bound at x=2532 z=1860 (player):
+  y-64=out y-33=out y-32=out y-1=out y0=in y160=in y319=in y320=out y352=out y400=out
+loaded survey at y=64, offsets 0..4096: all out    <- still all out, WITH a client connected
+absent case at 2,000,000: hasStorageInMemory=false, sectionAt null/invalid
+```
+
+> **The survey row above is why the first 0.8.3 attempt measured nothing.** `loaded survey` sweeps
+> offsets from the **world origin**, and all seven read `out` while the player stood at
+> `2532,146,1860` reading `hasStorageInMemory=true`. Chunk tracking is player-driven, so the loaded
+> region sits around the player and need not touch the origin at all — that survey is a *reach*
+> measurement, not a source of readable columns. A sweep anchored to it prints `NOT MEASURED` on a
+> run that had a loaded column available throughout, which reads as the engine declining to answer
+> when it was never asked.
 
 **Client-attached run, same build, player at `-982, 121, 103`:** [measured]
 

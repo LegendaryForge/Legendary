@@ -1,5 +1,6 @@
 package io.github.legendaryforge.legendary.mod.hytale.command;
 
+import com.hypixel.hytale.builtin.worldgen.chunk.ChunkGenerator;
 import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.protocol.FormattedMessage;
 import com.hypixel.hytale.server.core.Message;
@@ -9,7 +10,6 @@ import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.WorldConfig;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.hypixel.hytale.server.core.universe.world.worldgen.IWorldGen;
-import com.hypixel.hytale.server.worldgen.chunk.ChunkGenerator;
 import io.github.legendaryforge.legendary.mod.hytale.residue.GeneratorTerrainSample;
 import java.util.ArrayDeque;
 import java.util.ArrayList;

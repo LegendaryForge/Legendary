@@ -1,5 +1,16 @@
 package io.github.legendaryforge.legendary.mod.hytale.command;
 
+import com.hypixel.hytale.builtin.worldgen.ChunkGeneratorResource;
+import com.hypixel.hytale.builtin.worldgen.biome.Biome;
+import com.hypixel.hytale.builtin.worldgen.biome.BiomePatternGenerator;
+import com.hypixel.hytale.builtin.worldgen.cave.CaveGenerator;
+import com.hypixel.hytale.builtin.worldgen.cave.CaveType;
+import com.hypixel.hytale.builtin.worldgen.chunk.ChunkGenerator;
+import com.hypixel.hytale.builtin.worldgen.container.PrefabContainer;
+import com.hypixel.hytale.builtin.worldgen.container.UniquePrefabContainer;
+import com.hypixel.hytale.builtin.worldgen.prefab.PrefabPatternGenerator;
+import com.hypixel.hytale.builtin.worldgen.zone.Zone;
+import com.hypixel.hytale.builtin.worldgen.zone.ZonePatternProvider;
 import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.procedurallib.logic.point.IPointGenerator;
 import com.hypixel.hytale.protocol.FormattedMessage;
@@ -10,21 +21,8 @@ import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.WorldConfig;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.hypixel.hytale.server.core.universe.world.worldgen.IWorldGen;
-import com.hypixel.hytale.server.worldgen.ChunkGeneratorResource;
-import com.hypixel.hytale.server.worldgen.biome.Biome;
-import com.hypixel.hytale.server.worldgen.biome.BiomePatternGenerator;
-import com.hypixel.hytale.server.worldgen.cave.CaveGenerator;
-import com.hypixel.hytale.server.worldgen.cave.CaveType;
-import com.hypixel.hytale.server.worldgen.chunk.ChunkGenerator;
-import com.hypixel.hytale.server.worldgen.container.PrefabContainer;
-import com.hypixel.hytale.server.worldgen.container.UniquePrefabContainer;
-import com.hypixel.hytale.server.worldgen.prefab.PrefabPatternGenerator;
-import com.hypixel.hytale.server.worldgen.zone.Zone;
-import com.hypixel.hytale.server.worldgen.zone.ZonePatternProvider;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.TimeUnit;
 
 /**
  * Debug command: {@code /featurelocality}
@@ -121,7 +119,7 @@ public class FeatureLocalityCommand extends AbstractWorldCommand {
                         context,
                         sb,
                         "generator is " + (raw == null ? "null" : raw.getClass().getName())
-                                + ", not a server.worldgen.chunk.ChunkGenerator");
+                                + ", not a builtin.worldgen.chunk.ChunkGenerator");
                 return;
             }
             generator = cg;
@@ -433,10 +431,13 @@ public class FeatureLocalityCommand extends AbstractWorldCommand {
             return;
         }
         sb.append("entries retained: ").append(census.entryRefs.size()).append('\n');
-        sb.append("NOTE: ChunkGenerator.execute is @Deprecated and marked FOR REMOVAL on 0.7.6, so\n")
-                .append("this route is on a removal path. Recorded as an engine fact, not worked around.\n");
+        sb.append("NOTE: ChunkGenerator.execute WAS removed, as this note predicted when it recorded\n")
+                .append("the @Deprecated FOR REMOVAL marking at 0.7.6. The 0.8.3 route is callBound,\n")
+                .append("and the generator POOL is gone with it (POOL_SIZE removed), so there is no\n")
+                .append("pool index to pass and one generator to bind to. Signature-derived; whether\n")
+                .append("callBound really binds a worldgen thread is what this part now also measures.\n");
         try {
-            CompletableFuture<int[]> future = generator.execute(0, (index, cg) -> {
+            int[] r = generator.callBound(() -> {
                 int ok = 0;
                 int failed = 0;
                 int below = 0;
@@ -463,7 +464,6 @@ public class FeatureLocalityCommand extends AbstractWorldCommand {
                 }
                 return new int[] {ok, failed, below, above, equal, ok == 0 ? 0 : min, ok == 0 ? 0 : max};
             });
-            int[] r = future.get(60, TimeUnit.SECONDS);
             sb.append("read ok: ")
                     .append(r[0])
                     .append("   failed: ")
@@ -502,7 +502,7 @@ public class FeatureLocalityCommand extends AbstractWorldCommand {
                     clamping. Reported here as characterisation for a future engine-doc row.
                     """);
         } catch (Throwable thrown) {
-            sb.append("execute() on the generator pool failed: ")
+            sb.append("callBound() on the generator failed: ")
                     .append(describe(thrown))
                     .append("\nthis quantity stays UNREAD rather than being absorbed into a pass.\n");
         }
@@ -696,7 +696,7 @@ public class FeatureLocalityCommand extends AbstractWorldCommand {
 
         Edge edge;
         try {
-            CompletableFuture<Edge> future = generator.execute(0, (index, cg) -> {
+            edge = generator.callBound(() -> {
                 Edge e = new Edge();
 
                 ChunkGeneratorResource resource;
@@ -822,7 +822,6 @@ public class FeatureLocalityCommand extends AbstractWorldCommand {
                 }
                 return e;
             });
-            edge = future.get(120, TimeUnit.SECONDS);
         } catch (Throwable thrown) {
             sb.append("execute() on the generator pool failed: ")
                     .append(describe(thrown))
@@ -953,8 +952,8 @@ public class FeatureLocalityCommand extends AbstractWorldCommand {
     private static String crossing(StringBuilder sb, ChunkGenerator generator, int seedInt) {
         sb.append("\n=== PART 4: does a placed prefab's bounding box span a chunk border? ===\n");
         try {
-            CompletableFuture<String> future = generator.execute(0, (index, cg) -> {
-                UniquePrefabContainer.UniquePrefabEntry[] entries = cg.getUniquePrefabs(seedInt);
+            String raw = generator.callBound(() -> {
+                UniquePrefabContainer.UniquePrefabEntry[] entries = generator.getUniquePrefabs(seedInt);
                 if (entries == null || entries.length == 0) {
                     return "NONE";
                 }
@@ -1004,7 +1003,6 @@ public class FeatureLocalityCommand extends AbstractWorldCommand {
                 return entries.length + "|" + crossX + "|" + crossZ + "|" + maxSpanBlocks + "|" + maxSpanChunks + "|"
                         + example;
             });
-            String raw = future.get(60, TimeUnit.SECONDS);
             if ("NONE".equals(raw)) {
                 sb.append("getUniquePrefabs(seed) returned no entries, so there is nothing to measure.\n")
                         .append("crossing NOT_OBSERVED (untested, not refuted)\n");

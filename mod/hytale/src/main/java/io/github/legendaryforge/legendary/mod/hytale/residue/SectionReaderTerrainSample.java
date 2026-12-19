@@ -55,9 +55,30 @@ public final class SectionReaderTerrainSample implements TerrainSample {
         this.referencePlaneY = referencePlaneY;
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p><b>0.8.3 removed {@code SectionReader.canHoldY(int)}</b>, which used to short-circuit this
+     * call for an out-of-range y. It has no successor: world height stopped being a property of the
+     * reader at all, and the per-grid bounds that replaced it ({@code ChunkGridBounds}) belong to
+     * entity-attached grids of at most {@code MAX_SIZE_CHUNKS = 4}, not to the main world.
+     *
+     * <p>So the guard is replaced by containment rather than by a different predicate, because
+     * whether one is needed is <em>not known</em>: if {@code hasStorageInMemory} range-checks y
+     * internally then {@code canHoldY} was redundant here and this is exactly equivalent, and if it
+     * does not then this is the only thing standing between a terrain scan and a throw. A try/catch
+     * that never throws costs nothing on the JVM, so containment is free until it fires — and if it
+     * fires, that is the finding. {@code /terrainsignalprobe} measures which case holds; do not
+     * reintroduce a y-range constant here before reading it, because a constant chosen by eye would
+     * silently narrow every residue scan and look exactly like a correct one.
+     */
     @Override
     public boolean isLoaded(int x, int y, int z) {
-        return reader.canHoldY(y) && reader.hasStorageInMemory(x, y, z);
+        try {
+            return reader.hasStorageInMemory(x, y, z);
+        } catch (RuntimeException | LinkageError thrown) {
+            return false;
+        }
     }
 
     @Override

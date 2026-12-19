@@ -93,6 +93,20 @@ public class TerrainSignalProbeCommand extends AbstractWorldCommand {
      */
     private static final int[] SURVEY_OFFSETS = {0, 32, 128, 256, 512, 1_024, 4_096};
 
+    /**
+     * The y values the height bound is measured at, replacing the removed {@code canHoldY} read.
+     *
+     * <p>Chosen to bracket every boundary that is in question rather than to confirm one that is
+     * assumed. {@code -64} and {@code -33} sit below {@code ChunkGrid.KILL_PLANE_Y = -32}, which is
+     * the only evidence that negative y became representable at all; {@code -32} and {@code -1}
+     * bracket it from the other side. {@code 0} and {@code 319} are the previously-believed floor
+     * and ceiling and {@code 320} is the row that used to refute going past it; {@code 352} is one
+     * 32-block section above that, so a world that grew by exactly one section is distinguishable
+     * from one that did not grow at all. {@code 160} is the interior control -- it must read
+     * {@code in}, and if it does not then the instrument is wrong rather than the world.
+     */
+    private static final int[] HEIGHT_SWEEP = {-64, -33, -32, -1, 0, 160, 319, 320, 352, 400};
+
     public TerrainSignalProbeCommand() {
         super("signalprobe", "Reads environment and sky light positionally, to settle the residue derivation fork");
     }
@@ -114,15 +128,10 @@ public class TerrainSignalProbeCommand extends AbstractWorldCommand {
                 .append(cubic ? "  (cubic -- NOT the V1 shape; check deferral #18)" : "  (V1 column shape)")
                 .append('\n');
 
-        // --- the engine's own height bound, against the measured 320
-        sb.append("canHoldY: ");
-        for (int y : new int[] {-1, 0, 160, 319, 320, 400}) {
-            sb.append('y').append(y).append('=').append(reader.canHoldY(y)).append(' ');
-        }
-        sb.append("\n  (320 blocks tall was measured as EnvironmentSection[10] x 32;")
-                .append(" y319 true with y320 false confirms it)\n");
-
         // --- survey: what is loaded, and how far out
+        //     (the height bound used to be read here from canHoldY, which 0.8.3 removed. It is now
+        //      MEASURED after this survey, because without that predicate the only way to ask the
+        //      engine where the world ends is to read at a column it has actually loaded.)
         sb.append("loaded survey at y=64 (offsets from origin):\n  ");
         int firstLoadedX = Integer.MIN_VALUE;
         int loadedCount = 0;
@@ -140,6 +149,78 @@ public class TerrainSignalProbeCommand extends AbstractWorldCommand {
         if (loadedCount == 0) {
             sb.append("  (nothing loaded at y=64 -- a headless server may hold no region;\n");
             sb.append("   connect a client, or read the player block below)\n");
+        }
+
+        // --- WORLD HEIGHT BOUND, MEASURED. Replaces the canHoldY read that 0.8.3 removed.
+        //
+        // This answers two questions at once and they are NOT the same question:
+        //   1. Where does the world end? The previous answer, y = 0..319, was justified ONLY by
+        //      canHoldY. That predicate is gone, so the number is currently a figure with no live
+        //      source -- `AnchorParameters.worldHeight()` still cites it. ChunkGrid's new
+        //      KILL_PLANE_Y = -32 is the reason negative y is swept rather than assumed absent.
+        //   2. Does an out-of-range y THROW, or return false? Three call sites dropped a canHoldY
+        //      guard for a try/catch precisely because this is unknown, and if nothing throws the
+        //      guard was redundant all along.
+        //
+        // Reported as the OBSERVED value in all three states -- in / out / THREW -- so a throw is
+        // data rather than a crashed probe. An absent row must never read as a passing one.
+        // THE ANCHOR IS THE PLAYER, NOT THE ORIGIN, AND THE FIRST VERSION GOT THIS WRONG.
+        //
+        // Measured 2026-12-19 on 0.8.3 with a client attached: SURVEY_OFFSETS runs 0..4096 from the
+        // WORLD ORIGIN, and all seven read `out` while the player stood at 2532,146,1860 reading
+        // `hasStorageInMemory=true`. Chunk tracking is player-driven, so the loaded region is around
+        // the player and need not include the origin at all -- the survey above is a reach
+        // measurement, not a source of readable columns. Anchoring the sweep to firstLoadedX
+        // therefore skipped it and printed NOT MEASURED on a run that had a loaded column available
+        // the whole time, which reads as "the engine would not answer" when it was never asked.
+        //
+        // Standing caution 2: an explanation for a null result is a hypothesis about the INSTRUMENT
+        // at least as often as about the world. Here it was the instrument.
+        int anchorX = Integer.MIN_VALUE;
+        int anchorZ = Integer.MIN_VALUE;
+        String anchorWhy = "";
+        for (PlayerRef candidate : world.getPlayerRefs()) {
+            Ref<EntityStore> candidateRef = candidate.getReference();
+            TransformComponent candidateTransform = candidateRef == null
+                    ? null
+                    : store.getComponent(candidateRef, TransformComponent.getComponentType());
+            if (candidateTransform != null) {
+                Vector3d candidatePos = candidateTransform.getPosition();
+                anchorX = MathUtil.floor(candidatePos.x);
+                anchorZ = MathUtil.floor(candidatePos.z);
+                anchorWhy = " (player " + candidate.getUsername() + ")";
+                break;
+            }
+        }
+        if (anchorX == Integer.MIN_VALUE && firstLoadedX != Integer.MIN_VALUE) {
+            anchorX = firstLoadedX;
+            anchorZ = firstLoadedX;
+            anchorWhy = " (surveyed offset -- no player transform)";
+        }
+
+        if (anchorX != Integer.MIN_VALUE) {
+            sb.append("height bound, measured at x=")
+                    .append(anchorX)
+                    .append(" z=")
+                    .append(anchorZ)
+                    .append(anchorWhy)
+                    .append(":\n  ");
+            for (int y : HEIGHT_SWEEP) {
+                sb.append('y').append(y).append('=');
+                try {
+                    sb.append(reader.hasStorageInMemory(anchorX, y, anchorZ) ? "in" : "out");
+                } catch (RuntimeException | LinkageError thrown) {
+                    sb.append("THREW:").append(thrown.getClass().getSimpleName());
+                }
+                sb.append(' ');
+            }
+            sb.append("\n  (loaded-ness, not validity: an 'out' high in the column may be an absent\n")
+                    .append("   section rather than the ceiling, so read the TRANSITION, not one row.\n")
+                    .append("   Any THREW means the dropped canHoldY guard was load-bearing.)\n");
+        } else {
+            sb.append("height bound: NOT MEASURED -- no loaded column to read at.\n")
+                    .append("  No connected player has a transform, AND no surveyed offset is loaded.\n")
+                    .append("  This is the one question a headless run cannot answer; connect a client.\n");
         }
 
         int playersProbed = 0;

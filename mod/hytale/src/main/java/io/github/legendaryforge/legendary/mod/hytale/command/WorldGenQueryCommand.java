@@ -1,5 +1,7 @@
 package io.github.legendaryforge.legendary.mod.hytale.command;
 
+import com.hypixel.hytale.builtin.worldgen.cache.CoreDataCacheEntry;
+import com.hypixel.hytale.builtin.worldgen.chunk.ChunkGenerator;
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.math.util.MathUtil;
@@ -14,8 +16,6 @@ import com.hypixel.hytale.server.core.universe.world.WorldConfig;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.hypixel.hytale.server.core.universe.world.worldgen.IWorldGen;
 import com.hypixel.hytale.server.core.universe.world.worldgen.provider.IWorldGenProvider;
-import com.hypixel.hytale.server.worldgen.cache.CoreDataCacheEntry;
-import com.hypixel.hytale.server.worldgen.chunk.ChunkGenerator;
 import io.github.legendaryforge.legendary.mod.hytale.residue.SectionReaderTerrainSample;
 import java.util.OptionalInt;
 import org.joml.Vector3d;
@@ -33,7 +33,7 @@ import org.joml.Vector3d;
  * <p><strong>Why this probe exists at all.</strong> The adoption spec resolved this fork as "bounded
  * to loaded chunks" after finding {@code EnvironmentProvider.evaluate} unreachable — true, but that
  * class lives in {@code builtin/hytalegenerator}, and the generator this world actually runs is
- * {@code server.worldgen.chunk.ChunkGenerator}, a different tree that was never examined. It carries
+ * {@code builtin.worldgen.chunk.ChunkGenerator}, a different tree that was never examined. It carries
  * its own positional queries. Everything below is {@code [javap]} until this command runs.
  *
  * <p><strong>The known-answer test comes first, and the output is unusable without it.</strong> The
@@ -131,7 +131,7 @@ public class WorldGenQueryCommand extends AbstractWorldCommand {
                 .append("ms -- a large figure means this CONSTRUCTED one rather than returning the live instance)\n");
 
         if (!(generator instanceof ChunkGenerator chunkGenerator)) {
-            sb.append("not a server.worldgen.chunk.ChunkGenerator, so its positional queries are not\n")
+            sb.append("not a builtin.worldgen.chunk.ChunkGenerator, so its positional queries are not\n")
                     .append("reachable through this route.\n")
                     .append("WORLDGENQUERY_VERDICT: BLOCKED | generator is not a ChunkGenerator\n");
             send(context, sb.toString());

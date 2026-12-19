@@ -34,6 +34,7 @@
 # context.sendMessage goes to whoever issued the command, which in a chat box is
 # unreadable. On the console it lands in this log.
 set -uo pipefail
+{
 # The harness directory stays OUT of git: it holds auth.enc and generated
 # universe/ data. Only this driver is tracked. Override with HYTALE_TEST_SERVER.
 SERVER_DIR="${HYTALE_TEST_SERVER:-$(cd "$(dirname "$0")/../../.scratch/hytale-server" && pwd)}"
@@ -62,6 +63,15 @@ fi
 out="render-session-client-run.log"
 fifo="$(mktemp -u /tmp/hyrender.XXXXXX)"
 mkfifo "$fifo"
+# EVIDENCE ROTATION -- do not clobber the previous build's log. Added 2026-12-19
+# after running this driver on 0.8.3 destroyed the only 0.7.6 log, which was the
+# baseline a timing question then could not be answered against. The figures had
+# survived in the vault; the timings had not. Rotation is keyed on the existing
+# log's own mtime, so the suffix says when that evidence was PRODUCED rather than
+# when it was displaced.
+if [ -f "$out" ]; then
+  mv "$out" "${out%.log}-$(date -r "$out" +%Y%m%d-%H%M%S).log"
+fi
 : > "$out"
 "$JAVA" -jar "$GAME/Server/HytaleServer.jar" \
   --assets "$GAME/Assets.zip" --disable-sentry --allow-op < "$fifo" > "$out" 2>&1 &
@@ -249,3 +259,4 @@ grep -o 'BEAM_PROBE_VERDICT: [A-Z]*' "$out" | tail -1 \
 grep -o 'MARKER_PROBE_VERDICT: [A-Z]*' "$out" | tail -1 \
   || echo "MARKER_PROBE_VERDICT: ABSENT (probe never printed -- that is a failure, not a pass)"
 echo "DRIVER_VERDICT: COMPLETE"
+}

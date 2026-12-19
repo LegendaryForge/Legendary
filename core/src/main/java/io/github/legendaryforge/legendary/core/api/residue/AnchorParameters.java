@@ -49,7 +49,20 @@ public record AnchorParameters(
         int influenceRadius,
         int crossingTolerance) {
 
-    /** Hytale's world height, y = 0..319, confirmed by the engine's own {@code canHoldY} predicate. */
+    /**
+     * Hytale's world height, y = 0..319.
+     *
+     * <p>Confirmed on <b>0.8.3</b> by sweeping {@code hasStorageInMemory} at a player-loaded column:
+     * {@code y-1=out y0=in … y319=in y320=out}, both boundaries bracketed from both sides, with
+     * {@code y160=in} as the interior control. Re-derive with
+     * {@code bash scripts/live-probes/drive-heightbound-client.sh} (needs a connected client).
+     *
+     * <p>This javadoc previously cited {@code SectionReader.canHoldY}, which <b>0.8.3 removed</b>,
+     * leaving the number with no live source for as long as the citation stood. It is recorded
+     * because the figure was right and its justification was not — the failure mode
+     * {@code docs/architecture/residue.md} already names, one level up: a number needs its
+     * re-derivation command <em>and</em> that command has to still exist.
+     */
     private static final int WORLD_HEIGHT = 320;
 
     public AnchorParameters {

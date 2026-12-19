@@ -1,6 +1,6 @@
 package io.github.legendaryforge.legendary.mod.hytale.residue;
 
-import com.hypixel.hytale.server.worldgen.chunk.ChunkGenerator;
+import com.hypixel.hytale.builtin.worldgen.chunk.ChunkGenerator;
 import io.github.legendaryforge.legendary.core.api.residue.TerrainSample;
 import it.unimi.dsi.fastutil.longs.Long2IntMap;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;

@@ -11,6 +11,7 @@
 # neither updated it, so a reader was told to go connect a client for work that had become
 # headless. Same shape as the stale pointers this project keeps recording: it reads as live.
 set -uo pipefail
+{
 SERVER_DIR="${HYTALE_TEST_SERVER:-$(cd "$(dirname "$0")/../../.scratch/hytale-server" && pwd)}"
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 if [ ! -f "$SERVER_DIR/run-server.sh" ]; then
@@ -51,6 +52,15 @@ if [ -n "$STRAY" ]; then
   exit 1
 fi
 
+# EVIDENCE ROTATION -- do not clobber the previous build's log. Added 2026-12-19
+# after running this driver on 0.8.3 destroyed the only 0.7.6 log, which was the
+# baseline a timing question then could not be answered against. The figures had
+# survived in the vault; the timings had not. Rotation is keyed on the existing
+# log's own mtime, so the suffix says when that evidence was PRODUCED rather than
+# when it was displaced.
+if [ -f "$OUT" ]; then
+  mv "$OUT" "${OUT%.log}-$(date -r "$OUT" +%Y%m%d-%H%M%S).log"
+fi
 : > "$OUT"
 "$JAVA" -jar "$GAME/Server/HytaleServer.jar" \
   --assets "$GAME/Assets.zip" --disable-sentry --allow-op < "$FIFO" > "$OUT" 2>&1 &
@@ -94,3 +104,4 @@ else
   echo "DRIVER_VERDICT: FAILED"
   exit 1
 fi
+}

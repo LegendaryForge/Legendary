@@ -29,6 +29,7 @@
 # the paths above are relative to the repository root. Use $HYTALE_TEST_SERVER if
 # the harness lives elsewhere.
 set -uo pipefail
+{
 # The harness directory stays OUT of git: it holds auth.enc and generated
 # universe/ data. Only this driver is tracked. Override with HYTALE_TEST_SERVER.
 SERVER_DIR="${HYTALE_TEST_SERVER:-$(cd "$(dirname "$0")/../../.scratch/hytale-server" && pwd)}"
@@ -80,6 +81,15 @@ else
   echo "MOD NOT DEPLOYED -- no shadow jar at $JAR_SRC (run ./gradlew :mod:hytale:shadowJar)"
 fi
 
+# EVIDENCE ROTATION -- do not clobber the previous build's log. Added 2026-12-19
+# after running this driver on 0.8.3 destroyed the only 0.7.6 log, which was the
+# baseline a timing question then could not be answered against. The figures had
+# survived in the vault; the timings had not. Rotation is keyed on the existing
+# log's own mtime, so the suffix says when that evidence was PRODUCED rather than
+# when it was displaced.
+if [ -f "$OUT" ]; then
+  mv "$OUT" "${OUT%.log}-$(date -r "$OUT" +%Y%m%d-%H%M%S).log"
+fi
 : > "$OUT"
 setsid nohup "$JAVA" -jar "$GAME/Server/HytaleServer.jar" \
   --assets "$GAME/Assets.zip" --disable-sentry --allow-op < "$FIFO" > "$OUT" 2>&1 &
@@ -100,3 +110,4 @@ ss -lun | grep -q ':5520' && echo "PORT 5520 LISTENING (udp/QUIC)" || echo "PORT
 # than leaving it to be inferred from the server still being up.
 kill -0 "$HOLDER" 2>/dev/null && echo "HOLDER alive (pid=$HOLDER)" || echo "HOLDER DEAD -- console is one write from EOF"
 echo "SERVER_UP_VERDICT: READY | pid=$PID | connect a client to 127.0.0.1:5520"
+}

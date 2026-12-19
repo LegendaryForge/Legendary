@@ -1,0 +1,11 @@
+Build-Jdk-Spec: 25
+Implementation-Branch: release/release
+Implementation-Build: NoJar
+Implementation-Patchline: release
+Implementation-Revision-Id: 0c94466872bb0b6b4f570054d8d13a35d69f7cc0
+Implementation-Title: Server
+Implementation-Vendor-Id: com.hypixel.hytale
+Implementation-Version: 0.8.3
+Java-Version: 25
+Jar-SHA256: a19541c24e1fc13f60f4b0dc61375f7bef81b423cd1fcd9006a1820cfd9f66ea
+Jar-Bytes: 127146902
